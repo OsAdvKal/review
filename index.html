@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="no"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><title>Gjennomsyn</title>
+<style>
+@font-face { font-family:"Patrick Hand"; src:url("fonts/PatrickHand-Regular.ttf") format("truetype"); font-display:swap; }
+:root { --bg:#1f3b2d; --panel:#2d5240; --accent:#ffd84a; --soft:#b8dcc4; --red:#e0662b; }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body { margin:0; min-height:100vh; min-height:100dvh; background:var(--bg); color:#fdf6e3; font-family:"Patrick Hand",system-ui,sans-serif; -webkit-text-size-adjust:100%; }
+.wrap { max-width:480px; margin:0 auto; padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom)); text-align:center; }
+h1 { color:var(--accent); font-weight:normal; font-size:34px; margin:6px 0; }
+p { font-size:20px; line-height:1.35; color:var(--soft); }
+input, button { font:inherit; font-size:22px; border-radius:14px; border:0; min-height:48px; padding:6px 14px; }
+input { width:100%; margin:8px 0; text-align:center; }
+button { background:var(--accent); color:#222; cursor:pointer; }
+#feil { color:#ffb3a7; min-height:1.4em; }
+#liste a { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); color:#fdf6e3; text-decoration:none;
+  border-radius:14px; padding:12px 16px; margin:8px 0; font-size:21px; text-align:left; }
+#liste b { color:var(--accent); font-weight:normal; min-width:2.2em; }
+#liste small { color:var(--soft); font-size:16px; white-space:nowrap; }
+#vis { position:fixed; inset:0; width:100%; height:100%; border:0; background:var(--bg); display:none; }
+</style></head>
+<body><div class="wrap">
+<h1>Gjennomsyn</h1>
+<div id="laas"><p>Skriv inn passordet du har fått.</p>
+<form id="f"><input id="pw" type="password" autocomplete="current-password" aria-label="Passord"><button>Lås opp</button></form>
+<p id="feil"></p></div>
+<div id="innhold" style="display:none"><p>Trykk på en luke for å se den slik den blir. Ingen av disse er synlige for andre før datoen.</p><div id="liste"></div></div>
+</div>
+<iframe id="vis" title="Luke"></iframe>
+<script>
+(function () {
+  "use strict";
+  var M = null, K = null, $ = function (i) { return document.getElementById(i); };
+  function b64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function get(u) { return fetch(u + "?v=" + (M ? M.v : Date.now()), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r; }); }
+  function dec(buf) { var u = new Uint8Array(buf); return crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(0, 12) }, K, u.slice(12))
+      .then(function (p) { return new TextDecoder().decode(p); }); }
+  function derive(pw) { var e = new TextEncoder();
+    return crypto.subtle.importKey("raw", e.encode(pw), "PBKDF2", false, ["deriveKey"]).then(function (base) {
+      return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(M.salt), iterations: M.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]); }); }
+  function list() {
+    return get("meta.bin").then(function (r) { return r.arrayBuffer(); }).then(dec).then(function (t) {
+      var meta = JSON.parse(t), L = $("liste"); L.innerHTML = "";
+      meta.doors.forEach(function (d) {
+        var a = document.createElement("a"); a.href = "#"; a.innerHTML = "<b></b><span></span><small></small>";
+        a.querySelector("b").textContent = d.day; a.querySelector("span").textContent = d.title; a.querySelector("small").textContent = d.day + ". des";
+        a.addEventListener("click", function (ev) { ev.preventDefault(); openDoor(d.day); }); L.appendChild(a);
+      });
+      if (!meta.doors.length) L.textContent = "Ingen luker er klare ennå.";
+      $("laas").style.display = "none"; $("innhold").style.display = "";
+    });
+  }
+  function openDoor(day) {
+    get("d/" + (day < 10 ? "0" + day : day) + ".bin").then(function (r) { return r.arrayBuffer(); }).then(dec).then(function (h) {
+      var f = $("vis"); f.srcdoc = h; f.style.display = "block"; document.body.style.overflow = "hidden"; });
+  }
+  window.nkClose = function () { var f = $("vis"); f.style.display = "none"; f.srcdoc = ""; document.body.style.overflow = ""; };
+  function unlock(pw) {
+    $("feil").textContent = "Låser opp …";
+    return derive(pw).then(function (k) { K = k; return list(); }).then(function () {
+      $("feil").textContent = ""; try { sessionStorage.setItem("nk-pw", pw); } catch (e) {} })
+      .catch(function () { K = null; $("feil").textContent = "Feil passord. Prøv igjen."; try { sessionStorage.removeItem("nk-pw"); } catch (e) {} });
+  }
+  if (!(window.crypto && crypto.subtle)) { $("feil").textContent = "Nettleseren støtter ikke dette. Prøv Safari eller Chrome."; return; }
+  get("manifest.json").then(function (r) { return r.json(); }).then(function (m) {
+    M = m; var s = null; try { s = sessionStorage.getItem("nk-pw"); } catch (e) {} if (s) unlock(s);
+  }).catch(function () { $("feil").textContent = "Fant ikke innholdet. Prøv å laste siden på nytt."; });
+  $("f").addEventListener("submit", function (ev) { ev.preventDefault(); if (M) unlock($("pw").value.trim().toLowerCase()); });
+})();
+</script>
+</body></html>
