@@ -55,11 +55,13 @@ button { background:var(--accent); color:#222; cursor:pointer; }
     get("d/" + (day < 10 ? "0" + day : day) + ".bin").then(function (r) { return r.arrayBuffer(); }).then(dec).then(function (h) {
       var f = $("vis"); f.srcdoc = h; f.style.display = "block"; document.body.style.overflow = "hidden"; });
   }
+  window.addEventListener("hashchange", function () { var h = /luke-(\d+)/.exec(location.hash || ""); if (h && K) openDoor(parseInt(h[1], 10)); });
   window.nkClose = function () { var f = $("vis"); f.style.display = "none"; f.srcdoc = ""; document.body.style.overflow = ""; };
   function unlock(pw) {
     $("feil").textContent = "Låser opp …";
     return derive(pw).then(function (k) { K = k; return list(); }).then(function () {
-      $("feil").textContent = ""; try { sessionStorage.setItem("nk-pw", pw); } catch (e) {} })
+      $("feil").textContent = ""; try { sessionStorage.setItem("nk-pw", pw); } catch (e) {}
+      var h = /luke-(\d+)/.exec(location.hash || ""); if (h) openDoor(parseInt(h[1], 10)); })
       .catch(function () { K = null; $("feil").textContent = "Feil passord. Prøv igjen."; try { sessionStorage.removeItem("nk-pw"); } catch (e) {} });
   }
   if (!(window.crypto && crypto.subtle)) { $("feil").textContent = "Nettleseren støtter ikke dette. Prøv Safari eller Chrome."; return; }
