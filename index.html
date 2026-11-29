@@ -45,23 +45,23 @@ button { background:var(--accent); color:#222; cursor:pointer; }
       meta.doors.forEach(function (d) {
         var a = document.createElement("a"); a.href = "#"; a.innerHTML = "<b></b><span></span><small></small>";
         a.querySelector("b").textContent = d.day; a.querySelector("span").textContent = d.title; a.querySelector("small").textContent = d.day + ". des";
-        a.addEventListener("click", function (ev) { ev.preventDefault(); openDoor(d.day); }); L.appendChild(a);
+        a.addEventListener("click", function (ev) { ev.preventDefault(); openDoor(d.file || d.day); }); L.appendChild(a);
       });
       if (!meta.doors.length) L.textContent = "Ingen luker er klare ennå.";
       $("laas").style.display = "none"; $("innhold").style.display = "";
     });
   }
   function openDoor(day) {
-    get("d/" + (day < 10 ? "0" + day : day) + ".bin").then(function (r) { return r.arrayBuffer(); }).then(dec).then(function (h) {
+    get("d/" + (typeof day === "string" ? day : (day < 10 ? "0" + day : day)) + ".bin").then(function (r) { return r.arrayBuffer(); }).then(dec).then(function (h) {
       var f = $("vis"); f.srcdoc = h; f.style.display = "block"; document.body.style.overflow = "hidden"; });
   }
-  window.addEventListener("hashchange", function () { var h = /luke-(\d+)/.exec(location.hash || ""); if (h && K) openDoor(parseInt(h[1], 10)); });
+  window.addEventListener("hashchange", function () { var h = /luke-(\d+)/.exec(location.hash || ""), x = /ekstra-([a-z]+)/.exec(location.hash || ""); if (h && K) openDoor(parseInt(h[1], 10)); if (x && K) openDoor("x-" + x[1]); });
   window.nkClose = function () { var f = $("vis"); f.style.display = "none"; f.srcdoc = ""; document.body.style.overflow = ""; };
   function unlock(pw) {
     $("feil").textContent = "Låser opp …";
     return derive(pw).then(function (k) { K = k; return list(); }).then(function () {
       $("feil").textContent = ""; try { sessionStorage.setItem("nk-pw", pw); } catch (e) {}
-      var h = /luke-(\d+)/.exec(location.hash || ""); if (h) openDoor(parseInt(h[1], 10)); })
+      var h = /luke-(\d+)/.exec(location.hash || ""), x = /ekstra-([a-z]+)/.exec(location.hash || ""); if (h) openDoor(parseInt(h[1], 10)); if (x) openDoor("x-" + x[1]); })
       .catch(function () { K = null; $("feil").textContent = "Feil passord. Prøv igjen."; try { sessionStorage.removeItem("nk-pw"); } catch (e) {} });
   }
   if (!(window.crypto && crypto.subtle)) { $("feil").textContent = "Nettleseren støtter ikke dette. Prøv Safari eller Chrome."; return; }
